@@ -2,6 +2,10 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="До подъезда">
+<meta name="theme-color" content="#101b2a">
 <title>До подъезда · Ровер № 17</title>
 <link rel="icon" href="data:,">
 <style>
@@ -20,8 +24,29 @@
   small { color: #ffd393; letter-spacing: .19em; font-weight: 700; }
   #track { position: relative; width: min(70vw, 360px); margin: auto; height: 3px; background: #ffffff30; }
   #route { background: #ffd393; height: 100%; width: 0; transition: width .3s; }
-  svg { float: right; transform: translate(50%, -100%); }
+  #route svg { float: right; transform: translate(50%, -100%); }
   #status { margin: 18px auto; font-size: 14px; max-width: min(85vw, 460px); color: #d9e1e3; }
+  button { min-height: 46px; padding: 0 16px; border-radius: 9px; font: 600 15px system-ui, sans-serif;
+    cursor: pointer; touch-action: manipulation; color: #152438; background: #ffd393; border: 0; }
+  button:focus-visible { outline: 3px solid #ffd393; outline-offset: 3px; }
+  #screen-toggle {
+    position: fixed; top: calc(env(safe-area-inset-top) + 12px); right: calc(env(safe-area-inset-right) + 14px);
+    background: rgba(15,27,42,.9); border: 1px solid rgba(219,234,246,.5); color: #f0f1ea;
+    padding: 0 12px; min-width: 46px; -webkit-tap-highlight-color: transparent;
+  }
+  #screen-toggle svg { display: inline-block; vertical-align: middle; color: #ffd393; }
+  #screen-toggle span { margin-left: 8px; vertical-align: middle; }
+  #screen-toggle.compact span, #screen-toggle.expanded .expand, #screen-toggle:not(.expanded) .shrink { display: none; }
+  #screen-toggle:active { background: #304761; }
+  @media (max-height: 340px) { #screen-toggle span { display: none; } }
+  #screen-help { box-sizing: border-box; width: min(390px, 91vw); max-height: 88dvh; padding: 20px;
+    margin: auto; color: #f0f1ea; background: #152438; border: 0; border-left: 3px solid #edb784;
+    line-height: 1.45; font-size: 15px; }
+  #screen-help::backdrop { background: rgba(12,23,37,.78); }
+  #screen-help h2 { margin: 0; font-size: 23px; }
+  #screen-help p { margin: 12px 0; }
+  #screen-help b { color: #ffd393; }
+  @media (max-height: 370px) { #screen-help { width: min(620px, 84vw); padding: 12px 18px; font-size: 14px; } }
 </style>
 <canvas id="game" tabindex="0" aria-label="До подъезда"></canvas>
 <div id="loading">
@@ -42,9 +67,72 @@
   </div></div>
   <p role="status" id="status">Загружаем город…</p>
 </div>
+<button type="button" id="screen-toggle" hidden>
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+       stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path class="expand" d="M3 9V3H9 M15 3H21V9 M21 15V21H15 M9 21H3V15"/>
+    <path class="shrink" d="M3 9H9V3 M15 3V9H21 M21 15H15V21 M9 21V15H3"/>
+  </svg><span>На весь экран</span>
+</button>
+<dialog id="screen-help" aria-labelledby="screen-heading">
+  <h2 id="screen-heading">На весь экран</h2>
+  <div id="iphone-steps" hidden>
+    <p>Чтобы продолжить здесь, в меню страницы Safari выберите <b>«Скрыть панель инструментов»</b>.</p>
+    <p>Для запуска без панелей Safari нажмите <b>«Поделиться» → «На экран „Домой“»</b>.
+      Включите «Открыть как веб-приложение», если есть такой пункт, и нажмите «Добавить».</p>
+    <p>Откройте игру с экрана «Домой». Начнётся новая поездка.</p>
+  </div>
+  <p id="unavailable" hidden>Браузер не разрешил полноэкранный режим. Попробуйте открыть игру в отдельной вкладке или включить полный экран в меню браузера.</p>
+  <form method="dialog"><button>Вернуться к игре</button></form>
+</dialog>
 <script>
   const canvas = document.querySelector("#game");
   canvas.addEventListener("contextmenu", event => event.preventDefault());
+  const toggle = document.querySelector("#screen-toggle");
+  const help = document.querySelector("#screen-help");
+  const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  canvas.roverScreenButton = (visible, compact) => {
+    toggle.hidden = !visible || (appleMobile && standalone);
+    toggle.classList.toggle("compact", !!compact);
+    if (toggle.hidden && help.open) help.close();
+  };
+  function syncScreenButton() {
+    const expanded = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const label = expanded ? "Свернуть" : "На весь экран";
+    toggle.classList.toggle("expanded", expanded);
+    toggle.querySelector("span").textContent = label;
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
+  }
+  function showScreenHelp() {
+    document.querySelector("#iphone-steps").hidden = !appleMobile;
+    document.querySelector("#unavailable").hidden = appleMobile;
+    if (!help.open) help.showModal();
+  }
+  // Request the whole page directly from the tap so the exit button remains accessible.
+  toggle.addEventListener("click", async () => {
+    const root = document.documentElement;
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (document.webkitFullscreenElement) document.webkitExitFullscreen();
+      else if (document.fullscreenEnabled && root.requestFullscreen)
+        await root.requestFullscreen({navigationUI: "hide"});
+      else if (document.webkitFullscreenEnabled && root.webkitRequestFullscreen)
+        root.webkitRequestFullscreen();
+      else showScreenHelp();
+    } catch {
+      showScreenHelp();
+    }
+    syncScreenButton();
+    if (!help.open) canvas.focus();
+  });
+  document.addEventListener("fullscreenchange", syncScreenButton);
+  document.addEventListener("webkitfullscreenchange", syncScreenButton);
+  document.addEventListener("webkitfullscreenerror", showScreenHelp);
+  help.addEventListener("close", () => canvas.focus());
+  syncScreenButton();
   // Unity draws the same mesh for the base colour and each additional light.
   // Require identical clip positions so depth tests agree even when the browser
   // optimizes the vertex shaders differently across passes.
@@ -83,7 +171,7 @@
     if (location.protocol === "file:")
       throw new Error("Для запуска без сервера откройте файл «До подъезда.html» в папке Builds.");
     // A new page must not load a previous release's cached Unity data or code.
-    return path + "?v=1797369840961";
+    return path + "?v=1797371065577";
   }
   async function start() {
     const loader = document.createElement("script");
