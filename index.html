@@ -45,6 +45,29 @@
 <script>
   const canvas = document.querySelector("#game");
   canvas.addEventListener("contextmenu", event => event.preventDefault());
+  // Unity draws the same mesh for the base colour and each additional light.
+  // Require identical clip positions so depth tests agree even when the browser
+  // optimizes the vertex shaders differently across passes.
+  function stabilizeLighting(canvas) {
+    const getContext = canvas.getContext.bind(canvas);
+    let patched;
+    canvas.getContext = (type, options) => {
+      const gl = getContext(type, options);
+      if (type === "webgl2" && gl && gl !== patched) {
+        patched = gl;
+        const shaderSource = gl.shaderSource.bind(gl);
+        gl.shaderSource = (shader, source) => {
+          if (source.includes("gl_Position") && !/\binvariant\s+gl_Position\b/.test(source)
+              && gl.getShaderParameter(shader, gl.SHADER_TYPE) === gl.VERTEX_SHADER) {
+            source = source.replace(/\bvoid\s+main\s*\(/, "invariant gl_Position;\nvoid main(");
+          }
+          shaderSource(shader, source);
+        };
+      }
+      return gl;
+    };
+  }
+  stabilizeLighting(canvas);
   const message = document.querySelector("#status");
   const route = document.querySelector("#route");
   const urls = [];
