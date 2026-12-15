@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>До подъезда · Ровер № 17</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; background: #101b2a; color: #f0f1ea; font: 16px system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100dvh; outline: none; }
+  #loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center;
+    background: radial-gradient(ellipse at 50% 120%, #67556a, #253650 55%, #101b2a); }
+  h1 { margin: 0 0 48px; font-size: clamp(32px, 5vw, 60px); letter-spacing: -.045em; }
+  small { color: #ffd393; letter-spacing: .19em; font-weight: 700; }
+  #track { position: relative; width: min(70vw, 360px); margin: auto; height: 3px; background: #ffffff30; }
+  #route { background: #ffd393; height: 100%; width: 0; transition: width .3s; }
+  svg { float: right; transform: translate(50%, -100%); }
+  #status { margin: 18px auto; font-size: 14px; max-width: min(85vw, 460px); color: #d9e1e3; }
+</style>
+<canvas id="game" tabindex="0" aria-label="До подъезда"></canvas>
+<div id="loading">
+  <small>РОВЕР № 17</small>
+  <h1>До подъезда.</h1>
+  <div id="track"><div id="route">
+    <svg width="42" height="44" viewBox="0 0 42 44" aria-hidden="true">
+      <path stroke="#c5d5e7" stroke-width="2" d="M10 23V2"/>
+      <path fill="#ff775c" d="M9 2H-2L0 6L-2 10H9Z"/>
+      <rect fill="#ecf1eb" x="3" y="19" width="33" height="17" rx="5"/>
+      <rect fill="#142131" x="26" y="19" width="13" height="17" rx="5"/>
+      <rect fill="#ffd393" x="34" y="23" width="3" height="8" rx="1.5"/>
+      <path stroke="#c5d5e7" stroke-width="2" d="M28 17H35"/>
+      <g fill="#142131" stroke="#b6c5d7" stroke-width="2">
+        <circle cx="9" cy="38" r="5"/><circle cx="21" cy="38" r="5"/><circle cx="33" cy="38" r="5"/>
+      </g>
+    </svg>
+  </div></div>
+  <p role="status" id="status">Загружаем город…</p>
+</div>
+<script>
+  const canvas = document.querySelector("#game");
+  const message = document.querySelector("#status");
+  const route = document.querySelector("#route");
+  const urls = [];
+  function embedded(type, data) {
+    const raw = atob(data);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < bytes.length; i++) bytes[i] = raw.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], {type}));
+    urls.push(url);
+    return url;
+  }
+  function asset(path) {
+    if (location.protocol === "file:")
+      throw new Error("Для запуска без сервера откройте файл «До подъезда.html» в папке Builds.");
+    return path;
+  }
+  async function start() {
+    const loader = document.createElement("script");
+    loader.src = asset("Build/Web.loader.js");
+    await new Promise((resolve, reject) => {
+      loader.onload = resolve;
+      loader.onerror = () => reject(new Error("Не удалось загрузить игру. Обновите страницу."));
+      document.head.append(loader);
+    });
+    await createUnityInstance(canvas, {
+      dataUrl: asset("Build/Web.data.unityweb"),
+      frameworkUrl: asset("Build/Web.framework.js.unityweb"),
+      codeUrl: asset("Build/Web.wasm.unityweb"),
+      companyName: "Rover Story", productName: "До подъезда", productVersion: "1.0",
+      devicePixelRatio: 1,
+    }, progress => {
+      route.style.width = Math.round(progress * 100) + "%";
+      if (progress >= .9) message.textContent = "Готовим ровер к выезду…";
+    });
+    // Scene construction runs on the main thread after the loader resolves.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    document.querySelector("#loading").remove();
+    canvas.focus();
+  }
+  start().catch(error => {
+    console.error(error);
+    message.textContent = error.message || "Не удалось запустить игру. Проверьте поддержку WebGL 2 в браузере.";
+  }).finally(() => urls.forEach(url => URL.revokeObjectURL(url)));
+</script>
+</html>
