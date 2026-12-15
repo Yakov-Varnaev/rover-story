@@ -83,7 +83,7 @@
     if (location.protocol === "file:")
       throw new Error("Для запуска без сервера откройте файл «До подъезда.html» в папке Builds.");
     // A new page must not load a previous release's cached Unity data or code.
-    return path + "?v=1797368584297";
+    return path + "?v=1797369840961";
   }
   async function start() {
     const loader = document.createElement("script");
@@ -93,6 +93,14 @@
       loader.onerror = () => reject(new Error("Не удалось загрузить игру. Обновите страницу."));
       document.head.append(loader);
     });
+    // Unity may finish loading its files well before it can draw the city.
+    const ready = new Promise(resolve => {
+      canvas.roverProgress = progress => {
+        route.style.width = Math.round(85 + 15 * progress) + "%";
+        message.textContent = progress < .8 ? "Собираем кварталы…" : "Готовим ровер к выезду…";
+        if (progress >= 1) resolve();
+      };
+    });
     await createUnityInstance(canvas, {
       dataUrl: asset("Build/Web.data.unityweb"),
       frameworkUrl: asset("Build/Web.framework.js.unityweb"),
@@ -100,10 +108,11 @@
       companyName: "Rover Story", productName: "До подъезда", productVersion: "1.0",
       devicePixelRatio: 1,
     }, progress => {
-      route.style.width = Math.round(progress * 100) + "%";
-      if (progress >= .9) message.textContent = "Готовим ровер к выезду…";
+      route.style.width = Math.round(progress * 85) + "%";
+      if (progress >= .9) message.textContent = "Запускаем игру…";
     });
-    // Scene construction runs on the main thread after the loader resolves.
+    await ready;
+    delete canvas.roverProgress;
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     document.querySelector("#loading").remove();
     canvas.focus();
