@@ -51,7 +51,8 @@
   function asset(path) {
     if (location.protocol === "file:")
       throw new Error("Для запуска без сервера откройте файл «До подъезда.html» в папке Builds.");
-    return path;
+    // A new page must not load a previous release's cached Unity data or code.
+    return path + "?v=1797368389224";
   }
   async function start() {
     const loader = document.createElement("script");
